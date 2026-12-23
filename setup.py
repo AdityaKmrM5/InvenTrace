@@ -7,7 +7,7 @@ setup(
     packages=find_packages(exclude=["tests", "examples"]),
     install_requires=[
         "pandas",
-        "numpy",
+        "numpy<2.4",
         "scipy",
         "stockpyl",
     ],
