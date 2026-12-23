@@ -1,6 +1,12 @@
 """
-InvenTrace API — a thin FastAPI layer over the `inventrace` package."""
+InvenTrace API — a thin FastAPI layer over the `inventrace` package.
 
+Run locally:
+    export MEIO_DATA_DIR=/path/to/m5/csvs
+    uvicorn api.main:app --reload
+
+Then visit http://127.0.0.1:8000/docs for interactive Swagger docs.
+"""
 
 import uuid
 from contextlib import asynccontextmanager
@@ -32,16 +38,18 @@ from api.schemas import (
     BatchResultRow,
 )
 
+# In-memory app state — populated once at startup, reused across requests.
+# (Fine for a single-process demo/portfolio API; a real production service
+# would persist this instead of holding it in memory.)
 state = {}
 
+# In-memory job store for the async /run-batch endpoint.
 jobs: dict = {}
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-
-#Load data and compute echelon stats once when the API starts up.
-
+    """Load data and compute echelon stats once when the API starts up."""
     data_dir = resolve_data_dir()
     print(f"[startup] Loading data from {data_dir}")
 
@@ -91,7 +99,10 @@ def health():
 
 @app.get("/policy/{store}/{sku}", response_model=PolicyResponse)
 def get_policy(store: str, sku: str):
-
+    """
+    Return the optimal (multi-echelon) and naive base-stock policy for a
+    given store/SKU, plus the expected cost reduction from optimization.
+    """
     echelon1_stats = state["echelon1_stats"]
     echelon2_stats = state["echelon2_stats"]
     echelon3_stats = state["echelon3_stats"]
@@ -128,7 +139,7 @@ def get_policy(store: str, sku: str):
 
 @app.get("/skus/top", response_model=TopSkusResponse)
 def get_top_skus(n: int = 20):
-
+    """Return the top-N SKU/store combos by total units sold."""
     melted = state["melted"]
     top = (
         melted.groupby(["store_id", "item_id"])["sales"]
@@ -142,7 +153,7 @@ def get_top_skus(n: int = 20):
 
 
 def _run_batch_job(job_id: str, n_skus: int):
-
+    """Background task: run batch_evaluate() and stash results in `jobs`."""
     try:
         echelon1_stats = state["echelon1_stats"]
         echelon2_stats = state["echelon2_stats"]
@@ -161,7 +172,11 @@ def _run_batch_job(job_id: str, n_skus: int):
 
 @app.post("/run-batch", response_model=BatchRunResponse)
 def run_batch(request: BatchRunRequest, background_tasks: BackgroundTasks):
-
+    """
+    Kick off a batch evaluation across `n_skus` SKU/store combos.
+    Runs in the background since optimization over many SKUs can take a
+    while — poll GET /run-batch/{job_id} for the result.
+    """
     job_id = str(uuid.uuid4())
     jobs[job_id] = {"status": "running"}
     background_tasks.add_task(_run_batch_job, job_id, request.n_skus)
@@ -170,6 +185,7 @@ def run_batch(request: BatchRunRequest, background_tasks: BackgroundTasks):
 
 @app.get("/run-batch/{job_id}", response_model=BatchStatusResponse)
 def get_batch_status(job_id: str):
+    """Poll the status/result of a batch job started via POST /run-batch."""
     job = jobs.get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")

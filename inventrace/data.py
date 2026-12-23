@@ -7,7 +7,10 @@ import pandas as pd
 
 
 def resolve_data_dir() -> str:
-
+    """
+    Figure out where the data lives: mounts Google Drive if running in
+    Colab, otherwise falls back to the MEIO_DATA_DIR env var or ./data.
+    """
     try:
         from google.colab import drive  # type: ignore
         drive.mount('/content/drive')

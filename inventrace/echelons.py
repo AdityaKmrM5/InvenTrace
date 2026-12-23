@@ -1,4 +1,4 @@
-#Build the Store -> State -> National echelon hierarchy and demand stats
+"""Build the Store -> State -> National echelon hierarchy and demand stats."""
 
 from typing import Tuple
 
@@ -13,7 +13,13 @@ def melt_to_long(
     sample_size: int = 1000,
     random_state: int = 42,
 ) -> pd.DataFrame:
+    """
+    Reshape wide day-columns (d_1, d_2, ...) into a long SKU-store-day
+    format and merge in calendar dates.
 
+    A sample of `sample_size` SKU-store rows is used by default (the full
+    M5 sales file is large); pass sample_size=None to use every row.
+    """
     if sample_size is not None and len(sales_df) > sample_size:
         sales_sample = sales_df.sample(n=sample_size, random_state=random_state)
     else:
@@ -34,7 +40,12 @@ def melt_to_long(
 
 
 def compute_demand_stats(melted: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """
+    Compute mean (mu_demand) and std dev (sigma_demand) of daily demand
+    at each echelon: store-SKU (3), state-SKU (2), and national SKU (1).
 
+    Returns (echelon1_stats, echelon2_stats, echelon3_stats).
+    """
     echelon3_stats = (
         melted.groupby(['store_id', 'item_id'])['sales']
         .agg(mu_demand='mean', sigma_demand='std')
